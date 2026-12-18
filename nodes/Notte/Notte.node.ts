@@ -1,7 +1,9 @@
 import {
+	ExecutionBaseError,
 	NodeConnectionTypes,
 	type IDataObject,
 	type IExecuteFunctions,
+	type INode,
 	type INodeExecutionData,
 	type INodeType,
 	type INodeTypeDescription,
@@ -16,6 +18,11 @@ import {
 import { agentFields } from './descriptions/AgentDescription';
 import { scrapeFields } from './descriptions/ScrapeDescription';
 import { functionFields } from './descriptions/FunctionDescription';
+
+function toNodeExecutionError(node: INode, error: unknown): ExecutionBaseError {
+	if (error instanceof ExecutionBaseError) return error;
+	return new NodeOperationError(node, error instanceof Error ? error : String(error));
+}
 
 export class Notte implements INodeType {
 	description: INodeTypeDescription = {
@@ -106,7 +113,7 @@ export class Notte implements INodeType {
 					});
 					continue;
 				}
-				throw error;
+				throw toNodeExecutionError(this.getNode(), error);
 			}
 		}
 
@@ -260,7 +267,7 @@ async function executeAgent(
 		} catch {
 			// Ignore cleanup errors
 		}
-		throw error;
+		throw toNodeExecutionError(this.getNode(), error);
 	}
 }
 

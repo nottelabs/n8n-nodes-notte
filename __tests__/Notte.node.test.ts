@@ -1,3 +1,4 @@
+import { ExpressionError, NodeOperationError } from 'n8n-workflow';
 import { Notte } from '../nodes/Notte/Notte.node';
 import { createMockExecuteFunctions } from './helpers';
 
@@ -382,6 +383,42 @@ describe('Notte Node', () => {
 	});
 
 	describe('Error handling', () => {
+		it('preserves expression error identity and execution indexes', async () => {
+			const { context } = createMockExecuteFunctions();
+			const failure = new ExpressionError('expression failed', { itemIndex: 2, runIndex: 3 });
+			context.getNodeParameter.mockImplementation(() => { throw failure; });
+
+			await expect(new Notte().execute.call(context as never)).rejects.toBe(failure);
+			expect(failure.context).toMatchObject({ itemIndex: 2, runIndex: 3 });
+		});
+
+		it('preserves an existing node error and cleans up the agent session', async () => {
+			const { context, mockHttpRequestWithAuthentication } = createMockExecuteFunctions({
+				nodeParameters: { mode: 'agent', task: 'Fail', url: '', agentOptions: {} },
+			});
+			const failure = new NodeOperationError(context.getNode(), 'provider failed', {
+				description: 'original detail',
+			});
+			mockHttpRequestWithAuthentication.mockResolvedValueOnce({ session_id: 'ses_error' });
+			context.getCredentials
+				.mockResolvedValueOnce({ baseUrl: 'https://api.test.notte.cc' })
+				.mockRejectedValueOnce(failure);
+
+			await expect(new Notte().execute.call(context as never)).rejects.toBe(failure);
+			expect(failure.description).toBe('original detail');
+			expect(mockHttpRequestWithAuthentication).toHaveBeenLastCalledWith(
+				'notteApi',
+				expect.objectContaining({ method: 'DELETE', url: 'https://api.test.notte.cc/sessions/ses_error/stop' }),
+			);
+		});
+
+		it('wraps an unexpected error with node context', async () => {
+			const { context } = createMockExecuteFunctions();
+			context.getNodeParameter.mockImplementation(() => { throw new Error('unexpected failure'); });
+			await expect(new Notte().execute.call(context as never)).rejects.toBeInstanceOf(NodeOperationError);
+			await expect(new Notte().execute.call(context as never)).rejects.toThrow('unexpected failure');
+		});
+
 		it('continueOnFail returns error object instead of throwing', async () => {
 			const { context, mockHttpRequestWithAuthentication } = createMockExecuteFunctions({
 				nodeParameters: {

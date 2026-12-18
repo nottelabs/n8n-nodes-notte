@@ -10,7 +10,7 @@ const mockNode: INode = {
 };
 
 const defaultCredentials: IDataObject = {
-	apiKey: 'test-api-key-123',
+	apiKey: 'dummy-api-key-123',
 	baseUrl: 'https://api.test.notte.cc',
 };
 
